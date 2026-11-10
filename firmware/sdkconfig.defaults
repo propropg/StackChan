@@ -109,3 +109,10 @@ CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
 # chain that ends in a GTS Root R4 cross-signed by it, so TLS to Google fails without this.
 CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE=y
 CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE_PATH="certs/globalsign_root_ca.pem"
+# Put Wi-Fi / lwIP buffers in PSRAM: internal RAM is tight since the IDF 6.1 / xiaozhi 2.5 merge, and every
+# HTTPS request (VOICEVOX, notifications, AI chat) otherwise fragments it until TLS can no longer connect
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+# Free IRAM (it is shared with the heap on the S3): BLE is only used by the Dance app and app setup, so its
+# controller can run from flash; the heap functions are not called with the cache disabled
+CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY=y
+CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y

@@ -107,6 +107,9 @@ void xiaozhi_board_init()
 {
     // Init board
     auto& board = Board::GetInstance();
+    // Create the audio codec now, while internal RAM is plentiful. Created lazily, the first sound (the boot
+    // greeting) raced the VOICEVOX TLS handshake for internal DMA memory and aborted in a boot loop.
+    board.GetAudioCodec();
 }
 
 void start_xiaozhi_app()

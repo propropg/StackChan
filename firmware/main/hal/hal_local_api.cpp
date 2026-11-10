@@ -54,6 +54,7 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <esp_heap_caps.h>
+#include <esp_heap_task_info.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <ArduinoJson.hpp>
@@ -83,7 +84,7 @@ static constexpr size_t _playback_chunk_size = 1024;
 static esp_err_t send_json(httpd_req_t* req, const char* status, const std::string& json)
 {
     httpd_resp_set_status(req, status);
-    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
     return httpd_resp_send(req, json.c_str(), json.size());
 }
 
@@ -1219,7 +1220,12 @@ static void reboot_task(void*)
 static esp_err_t handle_reboot(httpd_req_t* req)
 {
     send_ok(req);
-    xTaskCreate(reboot_task, "reboot", 2048, nullptr, 5, nullptr);
+    // Reboot is how internal RAM exhaustion gets cleared, so it must not depend on internal RAM itself
+    if (xTaskCreateWithCaps(reboot_task, "reboot", 2048, nullptr, 5, nullptr, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) !=
+        pdPASS) {
+        vTaskDelay(pdMS_TO_TICKS(500));
+        esp_restart();
+    }
     return ESP_OK;
 }
 
@@ -1264,6 +1270,33 @@ static esp_err_t handle_debug_heap(httpd_req_t* req)
         out += fmt::format("{:<16}  {:<6}  {:>4}  {:>6}\n", t.pcTaskName, psram ? "psram" : "intern",
                            (unsigned)t.uxCurrentPriority, (unsigned)t.usStackHighWaterMark);
     }
+#if CONFIG_HEAP_TASK_TRACKING
+    // Internal RAM held per task (deleted tasks included), to find what eats it over time.
+    // The stat arrays live in the largest heap (PSRAM), so this works even when internal RAM is exhausted.
+    heap_all_tasks_stat_t stat{};
+    if (heap_caps_alloc_all_task_stat_arrays(&stat) == ESP_OK) {
+        if (heap_caps_get_all_task_stat(&stat) == ESP_OK) {
+            out += "\ninternal RAM by task      now     peak  blocks\n";
+            for (size_t i = 0; i < stat.task_count; i++) {
+                const auto& t = stat.stat_arr[i];
+                size_t now = 0, peak = 0, blocks = 0;
+                for (size_t h = 0; h < t.heap_count; h++) {
+                    const auto& hs = t.heap_stat[h];
+                    if ((hs.caps & MALLOC_CAP_INTERNAL) && !(hs.caps & MALLOC_CAP_SPIRAM)) {
+                        now += hs.current_usage;
+                        peak += hs.peak_usage;
+                        blocks += hs.alloc_count;
+                    }
+                }
+                if (now || peak) {
+                    out += fmt::format("{:<16}{} {:>7}  {:>7}  {:>6}\n", t.name, t.is_alive ? " " : "x", now, peak,
+                                       blocks);
+                }
+            }
+        }
+        heap_caps_free_all_task_stat_arrays(&stat);
+    }
+#endif
     httpd_resp_set_type(req, "text/plain");
     return httpd_resp_send(req, out.data(), out.size());
 }

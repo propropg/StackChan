@@ -363,7 +363,7 @@
     <div class="toggle" style="margin-top:8px"><span>アバター画面の上に時計を表示</span><input type="checkbox" data-idle="avatarClock"></div>
     <label>時計の位置</label>
     <select id="clockAlign">
-      <option value="left">左寄せ</option><option value="center">中央</option><option value="right">右寄せ</option>
+      <option value="random">ランダム（5分ごとに移動・焼き付き防止）</option><option value="left">左寄せ</option><option value="center">中央</option><option value="right">右寄せ</option>
     </select>
     <label>時計の大きさ</label>
     <select id="clockSize">
@@ -667,7 +667,7 @@ function showSettings(s) {
   $("bri").value = s.brightness; $("briVal").textContent = s.brightness;
   if ([...$("tz").options].some((o) => o.value === s.timezone)) $("tz").value = s.timezone;
   $("idleLevel").value = s.idleMotionLevel;
-  $("clockAlign").value = s.avatarClockAlign || "center";
+  $("clockAlign").value = s.avatarClockAlign || "random";
   $("clockSize").value = s.avatarClockSize || "medium";
   $("faceSearchMin").value = String(s.faceSearchMin ?? 3);
   if (!$("faceSearchMin").value) $("faceSearchMin").add(new Option(s.faceSearchMin + "分くらいおき", String(s.faceSearchMin), true, true));

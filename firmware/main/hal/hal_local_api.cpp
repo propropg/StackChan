@@ -632,11 +632,11 @@ struct IdleSettings {
     int faceSearchMin   = 3;     // look for the user every few minutes, 0 = never
     bool eyeContactMark = true;  // badge on the face when the user is found
     bool avatarClock    = true;  // digital clock at the top of the face
-    int clockAlign      = 1;     // 0 left, 1 center, 2 right
+    int clockAlign      = 3;     // 0 left, 1 center, 2 right, 3 random every 5 min (against burn-in)
     int clockSize       = 1;     // 0 small, 1 medium, 2 large
 };
 
-static const char* const _clock_align_names[] = {"left", "center", "right"};
+static const char* const _clock_align_names[] = {"left", "center", "right", "random"};
 static const char* const _clock_size_names[]  = {"small", "medium", "large"};
 
 static IdleSettings load_idle_settings()
@@ -652,7 +652,7 @@ static IdleSettings load_idle_settings()
     out.faceSearchMin  = settings.GetInt("idle_face_min", out.faceSearchMin);
     out.eyeContactMark = settings.GetBool("idle_eye_mark", out.eyeContactMark);
     out.avatarClock    = settings.GetBool("avatar_clock", out.avatarClock);
-    out.clockAlign     = std::clamp<int>(settings.GetInt("clock_align", out.clockAlign), 0, 2);
+    out.clockAlign     = std::clamp<int>(settings.GetInt("clock_align", out.clockAlign), 0, 3);
     out.clockSize      = std::clamp<int>(settings.GetInt("clock_size", out.clockSize), 0, 2);
     return out;
 }
@@ -719,8 +719,10 @@ void Hal::applyIdleModifiers()
     if (idle.avatarClock) {
         const lv_align_t clock_align[] = {LV_ALIGN_TOP_LEFT, LV_ALIGN_TOP_MID, LV_ALIGN_TOP_RIGHT};
         const int clock_height[]       = {36, 50, 60};
+        const bool wander              = idle.clockAlign == 3;
         _clock_decorator_id            = face.addDecorator(std::make_unique<avatar::ClockDecorator>(
-            lv_screen_active(), clock_align[idle.clockAlign], clock_height[idle.clockSize]));
+            lv_screen_active(), wander ? LV_ALIGN_TOP_MID : clock_align[idle.clockAlign],
+            clock_height[idle.clockSize], wander, face.getKeyElements().speechBubble.get()));
     }
     _clock_avatar = &face;
 
@@ -925,12 +927,12 @@ static esp_err_t handle_post_settings(httpd_req_t* req)
     read_bool("imu", idle.imu);
     read_bool("eyeContactMark", idle.eyeContactMark);
     read_bool("avatarClock", idle.avatarClock);
-    auto read_choice = [&](const char* key, const char* const (&names)[3], int& target) {
+    auto read_choice = [&](const char* key, const auto& names, int& target) {
         if (!doc[key].is<const char*>()) {
             return;
         }
         const std::string_view name = doc[key].as<const char*>();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < (int)std::size(names); i++) {
             if (name == names[i]) {
                 target       = i;
                 idle_changed = true;
